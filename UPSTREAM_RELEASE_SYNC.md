@@ -81,7 +81,7 @@ Consumers, each at its fork `main`, resolving `../mlx-swift` to this branch:
 | --- | --- |
 | mlx-swift-lm `13e968f`, full suite | Both regimes: 1,081 XCTest executions, 9 skipped, 0 failures; 1,893 Swift Testing tests in 185 suites passed. Same counts as its 2026-11-26 sync. |
 | mlx-video-catalog-kit `46d54924`, `Scripts/test-agent-skeleton.sh --core` | Builds. Pass 2 passed. Pass 1: 2,162 Swift Testing tests with 5 issues, none in MLX code. Run one at a time, three tests still fail, and the same three fail with `../mlx-swift` at fork `main` (`8d103103`): two `CatalogStoreSyncTests` cases that need the login keychain (the run was over SSH) and `SceneAudioExcerptV2Tests.aStereoAACTrackReadsTheSameEveryTime`. |
-| mlx-video-catalog-kit `--model` | Running when this was written; the result is in the pull request. |
+| mlx-video-catalog-kit `--model` | Not completed. 113 XCTest cases passed, 26 skipped, 0 failed, including model-loading ones. The run then entered the live `RoutingEvalTests.testRoutingEvalOnLocalEngine` (gemma-4-e4b), which was still generating after 49 minutes and was stopped. It prints nothing until it ends, so there is no partial score. The suites after it did not run. |
 
 Not run: the CMake build, Linux, the macOS and iOS apps, and the release repin (after merge).
 
