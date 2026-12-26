@@ -58,7 +58,7 @@ let noMetalCmlxExcludes = [
     "mlx/mlx/backend/metal/compiled.cpp",
     "mlx/mlx/backend/metal/conv.cpp",
     "mlx/mlx/backend/metal/copy.cpp",
-    "mxl/mlx/backend/metal/cross_entropy.cpp",
+    "mlx/mlx/backend/metal/cross_entropy.cpp",
     "mlx/mlx/backend/metal/custom_kernel.cpp",
     "mlx/mlx/backend/metal/device.cpp",
     "mlx/mlx/backend/metal/device_info.cpp",
@@ -151,14 +151,8 @@ let noCudaCmlxExcludes = [
                 "mlx/mlx/backend/cuda/gemms/cublas_gemm_batched_12_0.cpp",
                 "mlx/mlx/backend/no_cpu",  // Exclude no_cpu backend on Linux, use cpu instead
                 "mlx/mlx/backend/cpu/gemms/bnns.cpp",  // macOS Accelerate version
-                // Apple-only wrappers; the portable fast_compat.cpp is built
-                "mlx-conditional/compiled_conditional.cpp",
-                "mlx-conditional/jaccl_conditional.cpp",
-                "mlx-conditional/jit_compiler_conditional.cpp",
-                "mlx-conditional/quantized_conditional.cpp",
+                "mlx-conditional",
                 "mlx-c/mlx/c/metal.cpp",
-                // built through mlx-conditional/fast_compat.cpp
-                "mlx-c/mlx/c/fast.cpp",
 
                 "mlx/mlx/backend/cuda/delayload.cpp",  // For Windows
                 "mlx/mlx/backend/cuda/wddm.cpp",
@@ -241,13 +235,9 @@ let noCudaCmlxExcludes = [
             "mlx/mlx/backend/cpu/jit_compiler.cpp",
             "mlx/mlx/distributed/jaccl/no_jaccl.cpp",
 
-            // core v0.32.5's float64 FP8 path does not compile below iOS 18;
-            // mlx-conditional/quantized_conditional.cpp builds it with a guard
+            // TEMPORARY: replaced by mlx-conditional/quantized_conditional.cpp
+            // (Mac Catalyst build fix) until the fix lands upstream
             "mlx/mlx/backend/cpu/quantized.cpp",
-
-            // mlx-c 0.8.0 does not compile against core v0.32.5 as is;
-            // mlx-conditional/fast_compat.cpp builds it with a shim
-            "mlx-c/mlx/c/fast.cpp",
 
             // opt-out of these backends (using metal)
             "mlx/mlx/backend/no_gpu",
@@ -264,6 +254,7 @@ let noCudaCmlxExcludes = [
         .headerSearchPath("mlx/mlx/distributed/jaccl/lib"),
 
         .define("MLX_USE_ACCELERATE"),
+        .define("MLX_USE_JACCL", .when(traits: ["JACCL"])),
         .define("ACCELERATE_NEW_LAPACK"),
         .define("_METAL_"),
         .define("SWIFTPM_BUNDLE", to: "\"mlx-swift_Cmlx\""),
@@ -333,7 +324,8 @@ let cmlx = Target.target(
         "mlx/mlx/backend/metal/nojit_kernels.cpp",
 
         // distributed backends: enable ring, disable MPI + NCCL.  JACCL is
-        // built through mlx-conditional on macOS, so its sources are excluded here.
+        // built through mlx-conditional on macOS when the JACCL trait is
+        // enabled, so its sources are excluded here.
         "mlx/mlx/distributed/mpi/mpi.cpp",
         "mlx/mlx/distributed/ring/no_ring.cpp",
         "mlx/mlx/distributed/nccl/nccl.cpp",
@@ -376,6 +368,14 @@ let package = Package(
         .library(name: "MLXFFT", targets: ["MLXFFT"]),
         .library(name: "MLXLinalg", targets: ["MLXLinalg"]),
         .library(name: "MLXFast", targets: ["MLXFast"]),
+    ],
+    traits: [
+        .trait(
+            name: "JACCL",
+            description:
+                "Builds the JACCL distributed backend (RDMA over Thunderbolt 5) on macOS. Disable it to leave the backend out of an app that does not run distributed MLX."
+        ),
+        .default(enabledTraits: ["JACCL"]),
     ],
     dependencies: [
         // for Complex type
