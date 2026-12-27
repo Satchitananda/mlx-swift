@@ -41,6 +41,7 @@ for x in \
     backend/cuda/cuda.h \
     backend/metal/metal.h \
     compile.h \
+	config.h \
     device.h \
     distributed/distributed.h \
     distributed/ops.h \

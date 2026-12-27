@@ -1,3 +1,90 @@
+# Upstream release sync — 2026-12-26
+
+The fork tracks upstream releases (owner decision 2026-11-26). This merges release
+[`0.33.1`](https://github.com/ml-explore/mlx-swift/releases/tag/0.33.1), `4838dd67`, the 11
+commits after 0.33.0: #517, #519, #518, #523, #524, #522, #527, #529, #532, #534, #535.
+
+| Item | Pin |
+| --- | --- |
+| mlx-swift | release `0.33.1`, `4838dd67`. |
+| Core (`Source/Cmlx/mlx`) | `ml-explore/mlx` tag `v0.32.5`, `cfc675e9`. Unchanged: upstream #532 moved to the pin the fork already had. |
+| mlx-c (`Source/Cmlx/mlx-c`) | `663004b7` (v0.8.0 plus "support for MLX v0.32.5" #148 and #146), upstream's pin. Was `a26f2d5` behind a shim. |
+
+After the merge `Source/Cmlx/mlx-generated`, `Source/Cmlx/include` and
+`Source/Cmlx/mlx-conditional` equal 0.33.1, so `tools/update-mlx.sh` was not run.
+
+## Conflicts
+
+Ten files conflicted.
+
+| File | Resolution |
+| --- | --- |
+| `.github/workflows/pull_request.yml` | Fork's. All of `.github` equals fork `main` (CI delta deferred, as before). |
+| `CMakeLists.txt` | Upstream's mlx-c pin; the fork's patch step and its comment removed. |
+| `Package.swift` | Upstream's. The `fast.cpp` exclusions and the per-file Linux CUDA list are gone; the file now equals 0.33.1. |
+| `Source/Cmlx/mlx-conditional/quantized_conditional.cpp` | Upstream's (add/add). See the disposition table. |
+| `Source/MLX/Transforms+Compile.swift` | Both: upstream's `call(_:expected:)` (#518) with `Stream.applyDefaultsToCore()` still ahead of `evalLock`. |
+| `Tests/MLXTests/StreamTests.swift` | Both: upstream moved the suite to Swift Testing (#527); the fork's five task-scoped `Stream()` tests are ported to `@Test` / `#expect` under the same names without the `test` prefix. |
+| `converting-python.md`, `indexes.md`, `Factory.swift`, `Protocols.swift` | Upstream's. Doc-link lines only; upstream fixed the same links its own way. `scripts/verify-docs.sh` passes. |
+
+## Fork patch disposition
+
+Each retained patch was removed, its guarding tests run under default TF32 and
+`MLX_ENABLE_TF32=0`, and the patch restored.
+
+| Patch | Disposition | Evidence |
+| --- | --- | --- |
+| mlx-c 0.8.0 shim (`fast_compat.cpp`, `Package.swift` and xcodeproj exclusions of `mlx-c/mlx/c/fast.cpp`, `cmake/mlx-c.patch`) | **Dropped.** mlx-c `663004b7` passes `window_size` to `fast::scaled_dot_product_attention` itself, and 0.33.1's Swift API exposes it (`windowSize:`). | SwiftPM and xcodeproj builds compile mlx-c's own `fast.cpp`. `git grep fast_compat` finds only this document. The CMake build was not run. |
+| iOS build of the float64 FP8 path (fork `quantized_conditional.cpp`) | **Dropped** for upstream's file of the same name (#532): a copy of the core's `quantized.cpp` whose guard also turns the float64 path off when the Accelerate SIMD library is older than v6 and fp16 vector arithmetic is on. It covers the iOS 17 case the fork wrapper was written for. Upstream marks it temporary, until the core has the check. | `xcodebuild build -scheme mlx-swift-Package` for `generic/platform=iOS` (arm64-apple-ios17.0) and `generic/platform=iOS Simulator` (arm64 and x86_64, ios17.0-simulator) succeed, Debug. Not built: Release, and the SightRoll iOS app itself. |
+| Upstream #522 (`asMTLBuffer` on zero-size arrays) | In the release. The carried copy (fork PR #9, never merged) is not needed; close that PR. | `MLXArrayTests` pass. |
+| `Stream.applyDefaultsToCore()` before transforms | Retained. | Without the five call sites (`Transforms*.swift` equal 0.33.1), both regimes: the run crashes with `Fatal error: There is no Stream(gpu, 1) in current thread. at …/mlx-c/mlx/c/transforms.cpp:15`. |
+| Task-scoped `Stream()` compatibility | Retained. | With upstream's pooled `init()`, both regimes: `StreamTests` fails 3 tests with 5 issues (`defaultInitializerUsesDeviceDefaultStream`, `defaultInitializerPreservesTaskScopedStreamAcrossSuspension`, `defaultStreamCopyOutlivesTaskScope`). |
+| Non-affine stale quantization biases | Retained. | With 0.33.1's `Quantized.swift` and `Distributed.swift`, both regimes: `QuantizationCompatibilityTests` aborts with `[quantized_matmul] Biases must be null for quantization mode 'mxfp4'`; `DistributedNNTests.testShardLinear` fails with the same error for `mxfp8`. |
+| Doc-comment and DocC link fixes | Reduced to the stream articles (`lazy-evaluation.md`, `using-streams.md`); the link fixes are upstream's now. | `scripts/verify-docs.sh`: all documentation builds passed. |
+| `Cmlx.h` / `update-mlx-xcodeproj.sh` listing `mlx-config.h` | Retained unchanged (auto-merged). | xcodeproj build. |
+| CI/workflow delta | Deferred, as before. `.github` equals fork `main`. | — |
+
+Not changed, to note: upstream's new `checkpoint()` transform (#529) has no
+`applyDefaultsToCore()` call. It runs inside `vjp` / `valueAndGrad`, which have one; a
+checkpointed function called on its own from a second thread was not tested.
+
+## JACCL trait
+
+#517 adds a `JACCL` package trait, on by default. With it on, the build is what the fork had:
+the JACCL backend is compiled on macOS when `<infiniband/verbs.h>` exists. A consumer leaves it
+out with `traits: []` on its `mlx-swift` dependency. mlx-swift-lm and the catalog kit depend on
+`.package(path: "../mlx-swift")` with no trait list, so nothing changes for them. Whether to
+opt out is the owner's call; nothing here does.
+
+## Validation
+
+Mac Studio M5 Ultra, macOS 27.2.1, Xcode 27.3 / Swift 6.4.4.
+`swift build --build-system native --build-tests --jobs 16 -Xswiftc -strict-concurrency=complete`.
+A fresh `mlx.metallib` from all 14 `Source/Cmlx/mlx-generated/metal/**/*.metal` files (flags as
+in the 2026-11-25 sync) staged beside the test binary and in the `.xctest` bundle's
+`Contents/MacOS` and `Contents/Resources`. Then
+`swift test --build-system native --skip-build --no-parallel`:
+
+| Regime | XCTest | Swift Testing |
+| --- | --- | --- |
+| default TF32 | 12 executions, 2 skipped, 0 failures | 1268 tests in 81 suites passed |
+| `MLX_ENABLE_TF32=0` | 12 executions, 2 skipped, 0 failures | 1268 tests in 81 suites passed |
+
+The two skips are the multi-process ring tests, as before. XCTest fell from 454 because #519 and
+#527 moved the suites to Swift Testing. `xcodebuild build -project xcode/MLX.xcodeproj -scheme
+MLX -destination 'platform=macOS'` succeeds. The two warnings in fork-touched files are on
+upstream lines (`withValue` deprecation in `Stream.swift`, `.device` in `StreamTests.swift`).
+
+Consumers, each at its fork `main`, resolving `../mlx-swift` to this branch:
+
+| Consumer | Result |
+| --- | --- |
+| mlx-swift-lm `13e968f`, full suite | Both regimes: 1,081 XCTest executions, 9 skipped, 0 failures; 1,893 Swift Testing tests in 185 suites passed. Same counts as its 2026-11-26 sync. |
+| mlx-video-catalog-kit `46d54924`, `Scripts/test-agent-skeleton.sh --core` | Builds. Pass 2 passed. Pass 1: 2,162 Swift Testing tests with 5 issues, none in MLX code. Run one at a time, three tests still fail, and the same three fail with `../mlx-swift` at fork `main` (`8d103103`): two `CatalogStoreSyncTests` cases that need the login keychain (the run was over SSH) and `SceneAudioExcerptV2Tests.aStereoAACTrackReadsTheSameEveryTime`. |
+| mlx-video-catalog-kit `--model` | Not completed. 113 XCTest cases passed, 26 skipped, 0 failed, including model-loading ones. The run then entered the live `RoutingEvalTests.testRoutingEvalOnLocalEngine` (gemma-4-e4b), which was still generating after 49 minutes and was stopped. It prints nothing until it ends, so there is no partial score. The suites after it did not run. |
+
+Not run: the CMake build, Linux, the macOS and iOS apps, and the release repin (after merge).
+
 # Upstream release sync — 2026-11-26
 
 Owner decision 2026-11-26: the fork tracks the latest upstream releases, not `main`.

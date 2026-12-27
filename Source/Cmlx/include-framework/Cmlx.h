@@ -8,6 +8,7 @@
 #include <Cmlx/mlx-backend-cuda-cuda.h>
 #include <Cmlx/mlx-backend-metal-metal.h>
 #include <Cmlx/mlx-compile.h>
+#include <Cmlx/mlx-config.h>
 #include <Cmlx/mlx-device.h>
 #include <Cmlx/mlx-distributed-distributed.h>
 #include <Cmlx/mlx-distributed-ops.h>
